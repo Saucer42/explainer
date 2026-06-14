@@ -1,0 +1,48 @@
+/* Theme: brand (customization example)
+ * Shows how to carry a house palette through the token system: here a warm
+ * teal/ink accent on a paper background. Copy this file, change the values,
+ * and you have your own theme. Swap this whole :root block to reskin.
+ * See docs/design-tokens.md for what each token controls. */
+:root {
+  color-scheme: light;
+
+  /* Color roles */
+  --bg: #fbf9f4;
+  --surface: #f2ede2;
+  --text: #20302f;
+  --muted: #5f6f6d;
+  --border: #e0d8c8;
+  --accent: #0f766e;
+  --accent-fg: #ffffff;
+  --link: #0c6057;
+
+  /* Callout accents */
+  --info: #0f766e;
+  --info-bg: #e4f1ef;
+  --tip: #4d7c0f;
+  --tip-bg: #eef3e1;
+  --warn: #b45309;
+  --warn-bg: #fbeede;
+  --uncertain: #7c3aed;
+  --uncertain-bg: #f0e9fb;
+
+  /* Code surface */
+  --code-bg: #1c2a29;
+  --code-fg: #e9efe7;
+
+  /* Typography */
+  --font-sans: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --fs-eyebrow: 0.78rem;
+  --fs-small: 0.85rem;
+  --fs-body: 1.07rem;
+  --fs-h3: 1.22rem;
+  --fs-h2: 1.6rem;
+  --fs-h1: 2.4rem;
+  --lh-body: 1.65;
+
+  /* Layout */
+  --maxw: 720px;
+  --space: 1rem;
+  --radius: 6px;
+}

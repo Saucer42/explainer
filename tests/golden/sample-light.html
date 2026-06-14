@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Sample Topic</title>
+<style>
+/* ==========================================================================
+   THEME TOKENS  (swap everything between the markers to reskin the page)
+   ========================================================================== */
+/* THEME:START */
+/* Theme: light (default)
+ * The default theme. Honors prefers-color-scheme: a reader on a dark OS
+ * gets a comfortable dark variant automatically, no JS, no flash.
+ * Swap this whole :root block to reskin the entire page. */
+:root {
+  color-scheme: light dark;
+
+  /* Color roles */
+  --bg: #ffffff;
+  --surface: #f6f7f9;
+  --text: #1b1f24;
+  --muted: #5b6573;
+  --border: #e3e6ea;
+  --accent: #2f6feb;
+  --accent-fg: #ffffff;
+  --link: #1a56d6;
+
+  /* Callout accents: a strong line color paired with a soft fill.
+   * Each is also labeled in the markup, so meaning survives grayscale. */
+  --info: #2f6feb;
+  --info-bg: #eef4ff;
+  --tip: #1f9d57;
+  --tip-bg: #ecf8f0;
+  --warn: #b8860b;
+  --warn-bg: #fdf6e3;
+  --uncertain: #8a5cf6;
+  --uncertain-bg: #f4eefe;
+
+  /* Code surface */
+  --code-bg: #1b1f24;
+  --code-fg: #e8ebf0;
+
+  /* Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --fs-eyebrow: 0.78rem;
+  --fs-small: 0.85rem;
+  --fs-body: 1.05rem;
+  --fs-h3: 1.2rem;
+  --fs-h2: 1.55rem;
+  --fs-h1: 2.3rem;
+  --lh-body: 1.62;
+
+  /* Layout */
+  --maxw: 720px;
+  --space: 1rem;
+  --radius: 10px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171c;
+    --surface: #1c2027;
+    --text: #e7eaef;
+    --muted: #9aa4b2;
+    --border: #2b313b;
+    --accent: #4d86f7;
+    --accent-fg: #0c0f13;
+    --link: #79a6ff;
+
+    --info: #4d86f7;
+    --info-bg: #16233c;
+    --tip: #3cc77f;
+    --tip-bg: #15291f;
+    --warn: #e0b341;
+    --warn-bg: #2e2715;
+    --uncertain: #b08bff;
+    --uncertain-bg: #241a36;
+
+    --code-bg: #0c0f13;
+    --code-fg: #e8ebf0;
+  }
+}
+/* THEME:END */
+
+/* ==========================================================================
+   COMPONENT CSS  (constant; reads only from the tokens above)
+   ========================================================================== */
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  background: var(--accent);
+  color: var(--accent-fg);
+  padding: 0.5rem 0.9rem;
+  border-radius: var(--radius);
+  z-index: 10;
+}
+.skip-link:focus { left: 0.5rem; top: 0.5rem; }
+
+.wrap {
+  max-width: var(--maxw);
+  margin: 0 auto;
+  padding: calc(var(--space) * 2.5) calc(var(--space) * 1.25) calc(var(--space) * 4);
+}
+
+a { color: var(--link); text-underline-offset: 2px; }
+a:focus-visible,
+button:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Header ------------------------------------------------------------------ */
+.eyebrow {
+  font-size: var(--fs-eyebrow);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--accent);
+  margin: 0 0 0.5rem;
+}
+h1 {
+  font-size: var(--fs-h1);
+  line-height: 1.12;
+  margin: 0 0 0.6rem;
+  letter-spacing: -0.01em;
+}
+.subtitle {
+  font-size: 1.15rem;
+  color: var(--muted);
+  margin: 0 0 calc(var(--space) * 1.5);
+}
+
+/* Section rhythm ---------------------------------------------------------- */
+section { margin-top: calc(var(--space) * 2.5); }
+h2 {
+  font-size: var(--fs-h2);
+  line-height: 1.2;
+  margin: 0 0 0.6rem;
+  letter-spacing: -0.01em;
+}
+h3 { font-size: var(--fs-h3); margin: calc(var(--space) * 1.5) 0 0.4rem; }
+p { margin: 0 0 var(--space); }
+ul, ol { margin: 0 0 var(--space); padding-left: 1.4rem; }
+li { margin: 0.25rem 0; }
+
+/* TL;DR ------------------------------------------------------------------- */
+.tldr {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  padding: calc(var(--space) * 1.1) calc(var(--space) * 1.3);
+  margin: 0 0 var(--space);
+}
+.tldr h2 {
+  font-size: var(--fs-eyebrow);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 0.5rem;
+}
+.tldr ul { margin: 0; }
+
+/* Disclosure -------------------------------------------------------------- */
+details {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0 calc(var(--space) * 1.1);
+  margin: var(--space) 0;
+  background: var(--surface);
+}
+details[open] { padding-bottom: calc(var(--space) * 0.6); }
+summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: calc(var(--space) * 0.8) 0;
+  list-style-position: inside;
+}
+summary::marker { color: var(--muted); }
+
+/* Code blocks ------------------------------------------------------------- */
+.code-block {
+  margin: var(--space) 0;
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.code-block figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0.35rem 0.7rem;
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+.code-lang { font-family: var(--font-mono); }
+.copy {
+  font: inherit;
+  font-size: var(--fs-small);
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 0.2rem 0.6rem;
+}
+.copy:hover { border-color: var(--accent); }
+.code-block pre {
+  margin: 0;
+  background: var(--code-bg);
+  color: var(--code-fg);
+  padding: calc(var(--space) * 0.9) calc(var(--space) * 1.1);
+  overflow-x: auto;
+}
+.code-block code, p code, li code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+p code, li code {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 0.06em 0.34em;
+}
+
+/* Callouts ---------------------------------------------------------------- */
+.callout {
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--cl, var(--info));
+  background: var(--cl-bg, var(--info-bg));
+  border-radius: var(--radius);
+  padding: calc(var(--space) * 0.9) calc(var(--space) * 1.1);
+  margin: var(--space) 0;
+}
+.callout > .callout-label {
+  display: inline-block;
+  font-size: var(--fs-eyebrow);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: var(--cl, var(--info));
+  margin-bottom: 0.3rem;
+}
+.callout > :last-child { margin-bottom: 0; }
+.callout.info     { --cl: var(--info);      --cl-bg: var(--info-bg); }
+.callout.tip      { --cl: var(--tip);       --cl-bg: var(--tip-bg); }
+.callout.warn     { --cl: var(--warn);      --cl-bg: var(--warn-bg); }
+.callout.uncertain{ --cl: var(--uncertain); --cl-bg: var(--uncertain-bg); }
+
+/* Figures / diagrams ------------------------------------------------------ */
+figure.diagram { margin: calc(var(--space) * 1.5) 0; }
+figure.diagram svg { width: 100%; height: auto; display: block; }
+figure.diagram figcaption {
+  font-size: var(--fs-small);
+  color: var(--muted);
+  margin-top: 0.5rem;
+  text-align: center;
+}
+
+/* Glossary ---------------------------------------------------------------- */
+.glossary dt { font-weight: 700; margin-top: var(--space); }
+.glossary dd { margin: 0.2rem 0 0; color: var(--muted); }
+
+/* Footer ------------------------------------------------------------------ */
+footer {
+  margin-top: calc(var(--space) * 3);
+  padding-top: var(--space);
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+footer dt { font-weight: 700; color: var(--text); }
+footer dd { margin: 0 0 0.5rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="wrap">
+
+<header>
+  <p class="eyebrow">Explainer</p>
+  <h1>Sample Topic</h1>
+  <p class="subtitle">A fixed subtitle for golden tests.</p>
+</header>
+
+<main id="main">
+
+  <section class="tldr" aria-label="Summary">
+    <h2>TL;DR</h2>
+    <ul>
+      <li>TODO: the one-sentence answer to the core question.</li>
+      <li>TODO: the single most important thing to know.</li>
+      <li>TODO: what a reader can do or decide after this.</li>
+    </ul>
+  </section>
+
+  <section id="first-idea">
+    <h2>First idea</h2>
+    <p>TODO: lead with a concrete, worked example, then generalize. Reuse one running example across sections.</p>
+
+    <!-- Diagram slot: add an inline <svg> only when it carries
+         meaning the prose does not (flow, pipeline, hierarchy,
+         state machine, before/after). One diagram = one idea. -->
+
+    <figure class="code-block">
+      <figcaption><span class="code-lang">text</span><button class="copy" type="button">Copy</button></figcaption>
+      <pre><code>TODO: 3-4 short annotated snippets beat one wall of code.</code></pre>
+    </figure>
+    <details>
+      <summary>Going deeper: First idea</summary>
+      <p>TODO: push depth here. Derivations, edge cases, full parameter lists.</p>
+    </details>
+  </section>
+
+  <section id="second-idea">
+    <h2>Second idea</h2>
+    <p>TODO: lead with a concrete, worked example, then generalize. Reuse one running example across sections.</p>
+    <details>
+      <summary>Going deeper: Second idea</summary>
+      <p>TODO: push depth here. Derivations, edge cases, full parameter lists.</p>
+    </details>
+  </section>
+
+  <section id="gotchas">
+    <h2>Gotchas and FAQ</h2>
+    <details>
+      <summary>TODO: a common mistake or surprising behavior</summary>
+      <p>TODO: name the gotcha, then give the fix.</p>
+    </details>
+  </section>
+
+  <section id="glossary" class="glossary">
+    <h2>Glossary</h2>
+    <dl>
+      <dt>TODO term</dt>
+      <dd>TODO: a plain-language definition, no jargon.</dd>
+    </dl>
+  </section>
+
+</main>
+
+<footer>
+  <h2 class="eyebrow">Provenance</h2>
+  <dl>
+    <dt>What this explains</dt>
+    <dd>Sample Topic</dd>
+    <dt>Sources</dt>
+    <dd>TODO: where this comes from.</dd>
+    <dt>Generated</dt>
+    <dd>2026-01-01</dd>
+  </dl>
+</footer>
+
+</div>
+
+<script>
+/* Copy buttons: no library, no network. Attaches to every .code-block. */
+(function () {
+  function flash(btn, msg) {
+    var prev = btn.textContent;
+    btn.textContent = msg;
+    setTimeout(function () { btn.textContent = prev; }, 1400);
+  }
+  document.querySelectorAll(".code-block .copy").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var block = btn.closest(".code-block");
+      var code = block ? block.querySelector("pre code, pre") : null;
+      var text = code ? code.textContent : "";
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(
+          function () { flash(btn, "Copied"); },
+          function () { flash(btn, "Press Ctrl+C"); }
+        );
+      } else {
+        var sel = window.getSelection();
+        var range = document.createRange();
+        range.selectNodeContents(code);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        try { document.execCommand("copy"); flash(btn, "Copied"); }
+        catch (e) { flash(btn, "Press Ctrl+C"); }
+        sel.removeAllRanges();
+      }
+    });
+  });
+})();
+</script>
+</body>
+</html>
