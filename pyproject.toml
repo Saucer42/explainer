@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "explainer"
+version = "0.1.0"
+description = "Generate and validate self-contained HTML explainer pages with a reading-science pedagogy baked in."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { file = "LICENSE" }
+authors = [{ name = "Saucer42" }]
+keywords = ["html", "documentation", "explainer", "pedagogy", "self-contained", "static"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Documentation",
+  "Topic :: Text Processing :: Markup :: HTML",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/saucer42/explainer"
+Repository = "https://github.com/saucer42/explainer"
+
+[project.scripts]
+explainer = "explainer.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# Ship the templates and themes inside the wheel so the CLI works once
+# installed, not only from a source checkout.
+[tool.setuptools.package-data]
+explainer = ["templates/*.html", "templates/themes/*.css"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

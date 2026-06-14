@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>How a write-ahead log lets a database survive a crash</title>
+<style>
+/* THEME:START */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff; --surface: #f6f7f9; --text: #1b1f24; --muted: #5b6573;
+  --border: #e3e6ea; --accent: #2f6feb; --accent-fg: #ffffff; --link: #1a56d6;
+  --info: #2f6feb; --info-bg: #eef4ff; --tip: #1f9d57; --tip-bg: #ecf8f0;
+  --warn: #b8860b; --warn-bg: #fdf6e3; --uncertain: #8a5cf6; --uncertain-bg: #f4eefe;
+  --code-bg: #1b1f24; --code-fg: #e8ebf0;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --fs-eyebrow: 0.78rem; --fs-small: 0.85rem; --fs-body: 1.05rem; --fs-h3: 1.2rem;
+  --fs-h2: 1.55rem; --fs-h1: 2.3rem; --lh-body: 1.62;
+  --maxw: 720px; --space: 1rem; --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171c; --surface: #1c2027; --text: #e7eaef; --muted: #9aa4b2;
+    --border: #2b313b; --accent: #4d86f7; --accent-fg: #0c0f13; --link: #79a6ff;
+    --info: #4d86f7; --info-bg: #16233c; --tip: #3cc77f; --tip-bg: #15291f;
+    --warn: #e0b341; --warn-bg: #2e2715; --uncertain: #b08bff; --uncertain-bg: #241a36;
+    --code-bg: #0c0f13; --code-fg: #e8ebf0;
+  }
+}
+/* THEME:END */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: var(--fs-body); line-height: var(--lh-body); }
+.skip-link { position: absolute; left: -9999px; top: 0; background: var(--accent); color: var(--accent-fg); padding: 0.5rem 0.9rem; border-radius: var(--radius); z-index: 10; }
+.skip-link:focus { left: 0.5rem; top: 0.5rem; }
+.wrap { max-width: var(--maxw); margin: 0 auto; padding: calc(var(--space) * 2.5) calc(var(--space) * 1.25) calc(var(--space) * 4); }
+a { color: var(--link); text-underline-offset: 2px; }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.eyebrow { font-size: var(--fs-eyebrow); letter-spacing: 0.08em; text-transform: uppercase; font-weight: 600; color: var(--accent); margin: 0 0 0.5rem; }
+h1 { font-size: var(--fs-h1); line-height: 1.12; margin: 0 0 0.6rem; letter-spacing: -0.01em; }
+.subtitle { font-size: 1.15rem; color: var(--muted); margin: 0 0 calc(var(--space) * 1.5); }
+section { margin-top: calc(var(--space) * 2.5); }
+h2 { font-size: var(--fs-h2); line-height: 1.2; margin: 0 0 0.6rem; letter-spacing: -0.01em; }
+h3 { font-size: var(--fs-h3); margin: calc(var(--space) * 1.5) 0 0.4rem; }
+p { margin: 0 0 var(--space); }
+ul, ol { margin: 0 0 var(--space); padding-left: 1.4rem; }
+li { margin: 0.25rem 0; }
+.tldr { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: var(--radius); padding: calc(var(--space) * 1.1) calc(var(--space) * 1.3); margin: 0 0 var(--space); }
+.tldr h2 { font-size: var(--fs-eyebrow); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 0.5rem; }
+.tldr ul { margin: 0; }
+details { border: 1px solid var(--border); border-radius: var(--radius); padding: 0 calc(var(--space) * 1.1); margin: var(--space) 0; background: var(--surface); }
+details[open] { padding-bottom: calc(var(--space) * 0.6); }
+summary { cursor: pointer; font-weight: 600; padding: calc(var(--space) * 0.8) 0; list-style-position: inside; }
+summary::marker { color: var(--muted); }
+.code-block { margin: var(--space) 0; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); }
+.code-block figcaption { display: flex; align-items: center; justify-content: space-between; background: var(--surface); border-bottom: 1px solid var(--border); padding: 0.35rem 0.7rem; font-size: var(--fs-small); color: var(--muted); }
+.code-lang { font-family: var(--font-mono); }
+.copy { font: inherit; font-size: var(--fs-small); cursor: pointer; border: 1px solid var(--border); background: var(--bg); color: var(--text); border-radius: 6px; padding: 0.2rem 0.6rem; }
+.copy:hover { border-color: var(--accent); }
+.code-block pre { margin: 0; background: var(--code-bg); color: var(--code-fg); padding: calc(var(--space) * 0.9) calc(var(--space) * 1.1); overflow-x: auto; }
+.code-block code, p code, li code { font-family: var(--font-mono); font-size: 0.92em; }
+p code, li code { background: var(--surface); border: 1px solid var(--border); border-radius: 5px; padding: 0.06em 0.34em; }
+.callout { border: 1px solid var(--border); border-left: 4px solid var(--cl, var(--info)); background: var(--cl-bg, var(--info-bg)); border-radius: var(--radius); padding: calc(var(--space) * 0.9) calc(var(--space) * 1.1); margin: var(--space) 0; }
+.callout > .callout-label { display: inline-block; font-size: var(--fs-eyebrow); letter-spacing: 0.06em; text-transform: uppercase; font-weight: 700; color: var(--cl, var(--info)); margin-bottom: 0.3rem; }
+.callout > :last-child { margin-bottom: 0; }
+.callout.info { --cl: var(--info); --cl-bg: var(--info-bg); }
+.callout.tip { --cl: var(--tip); --cl-bg: var(--tip-bg); }
+.callout.warn { --cl: var(--warn); --cl-bg: var(--warn-bg); }
+.callout.uncertain { --cl: var(--uncertain); --cl-bg: var(--uncertain-bg); }
+figure.diagram { margin: calc(var(--space) * 1.5) 0; }
+figure.diagram svg { width: 100%; height: auto; display: block; }
+figure.diagram figcaption { font-size: var(--fs-small); color: var(--muted); margin-top: 0.5rem; text-align: center; }
+.glossary dt { font-weight: 700; margin-top: var(--space); }
+.glossary dd { margin: 0.2rem 0 0; color: var(--muted); }
+footer { margin-top: calc(var(--space) * 3); padding-top: var(--space); border-top: 1px solid var(--border); font-size: var(--fs-small); color: var(--muted); }
+footer dt { font-weight: 700; color: var(--text); }
+footer dd { margin: 0 0 0.5rem; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="wrap">
+
+<header>
+  <p class="eyebrow">Databases</p>
+  <h1>How a write-ahead log lets a database survive a crash</h1>
+  <p class="subtitle">Write the intent down first, apply it second. That ordering is the whole reason a database can lose power mid-write and still come back consistent.</p>
+</header>
+
+<main id="main">
+
+  <section class="tldr" aria-label="Summary">
+    <h2>TL;DR</h2>
+    <ul>
+      <li>A write-ahead log (WAL) is an append-only file of "here is what I am about to change" records.</li>
+      <li>The rule: the log record reaches durable storage <strong>before</strong> the actual data page is modified.</li>
+      <li>If the machine crashes, recovery replays the log to redo committed changes and discard half-finished ones.</li>
+      <li>It turns slow, scattered random writes into one fast sequential append, and is the basis of the "D" in ACID durability.</li>
+    </ul>
+  </section>
+
+  <section id="problem">
+    <h2>The problem: a crash can catch a write half-done</h2>
+    <p>Suppose a transfer subtracts 100 from account A and adds 100 to account B. That is two separate writes to two separate places on disk. If the power fails after the first write and before the second, the money has vanished. The database is now inconsistent, and on restart it has no way to know a write was in flight.</p>
+    <p>You cannot make two disk writes happen at the same instant. So instead of trying, a WAL changes the question to: can we always tell, after a crash, exactly what was supposed to happen?</p>
+  </section>
+
+  <section id="mechanism">
+    <h2>The mechanism: log the intent, then do the work</h2>
+    <p>Think of a careful surgeon who writes the full plan on a whiteboard before making the first incision. If anything interrupts the operation, the next person reads the whiteboard and either finishes the plan or, if it was never finalized, cleans up. The whiteboard is the source of truth, not the half-done work.</p>
+    <p>A WAL works the same way. Every change is first appended to the log as a record, and that record is flushed to durable storage. Only then is the in-memory data page changed; the page can be written back to its real home lazily, much later.</p>
+
+    <figure class="diagram">
+      <svg viewBox="0 0 600 230" role="img" aria-labelledby="wal-figure-title">
+        <title id="wal-figure-title">A commit appends and flushes a log record before the data page is written back</title>
+        <g font-family="var(--font-sans)" font-size="12">
+          <!-- lanes -->
+          <text x="60"  y="20" text-anchor="middle" fill="var(--muted)">Transaction</text>
+          <text x="300" y="20" text-anchor="middle" fill="var(--muted)">WAL (append-only)</text>
+          <text x="540" y="20" text-anchor="middle" fill="var(--muted)">Data file</text>
+          <line x1="60"  y1="30" x2="60"  y2="215" stroke="var(--border)"/>
+          <line x1="300" y1="30" x2="300" y2="215" stroke="var(--border)"/>
+          <line x1="540" y1="30" x2="540" y2="215" stroke="var(--border)"/>
+
+          <!-- step 1: write log record -->
+          <line x1="60" y1="55" x2="300" y2="55" stroke="var(--accent)" stroke-width="2" marker-end="url(#ar)"/>
+          <text x="180" y="48" text-anchor="middle" fill="var(--text)">1. append "A -= 100, B += 100"</text>
+
+          <!-- step 2: flush/fsync -->
+          <rect x="250" y="68" width="100" height="22" rx="4" fill="var(--info-bg)" stroke="var(--accent)"/>
+          <text x="300" y="83" text-anchor="middle" fill="var(--text)">2. fsync</text>
+
+          <!-- step 3: commit returns -->
+          <line x1="300" y1="110" x2="60" y2="110" stroke="var(--tip)" stroke-width="2" marker-end="url(#ar2)"/>
+          <text x="180" y="103" text-anchor="middle" fill="var(--text)">3. commit acknowledged</text>
+
+          <!-- step 4: lazy write back -->
+          <line x1="60" y1="160" x2="540" y2="160" stroke="var(--muted)" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#ar3)"/>
+          <text x="300" y="153" text-anchor="middle" fill="var(--muted)">4. later: write the data page to its real home</text>
+          <text x="300" y="200" text-anchor="middle" fill="var(--muted)" font-style="italic">A crash any time after step 2 is recoverable from the log.</text>
+        </g>
+        <defs>
+          <marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="var(--accent)"/></marker>
+          <marker id="ar2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="var(--tip)"/></marker>
+          <marker id="ar3" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="var(--muted)"/></marker>
+        </defs>
+      </svg>
+      <figcaption>Durability is established at step 2, before the data file is touched at step 4.</figcaption>
+    </figure>
+
+    <div class="callout info">
+      <span class="callout-label">Info</span>
+      <p>"Write-ahead" names the one ordering constraint that makes the whole scheme work: the log goes to durable storage ahead of the data it describes. Everything else is bookkeeping around that rule.</p>
+    </div>
+  </section>
+
+  <section id="recovery">
+    <h2>Why recovery is just replaying the log</h2>
+    <p>On restart, the database does not trust the data file; it trusts the log. It scans forward from the last known-good checkpoint and applies two passes:</p>
+    <ul>
+      <li><strong>Redo:</strong> for every committed record, re-apply the change. The flush at commit time guarantees these records are present.</li>
+      <li><strong>Undo:</strong> for any transaction that has records but no commit, roll its effects back. It never finished, so it must leave no trace.</li>
+    </ul>
+    <p>Because the log is append-only and each record is idempotent to replay, recovery can itself crash and restart safely. That is what makes the guarantee hold under repeated failure, not just a single clean crash.</p>
+
+    <details>
+      <summary>Where checkpoints fit in</summary>
+      <p>Replaying the entire log from the beginning of time would make recovery slower the longer the database has run. A checkpoint periodically flushes dirty pages to the data file and records a marker in the log, so recovery only needs to replay from the most recent checkpoint forward. It bounds recovery time at the cost of occasional background I/O.</p>
+    </details>
+  </section>
+
+  <section id="code">
+    <h2>The commit path, in pseudocode</h2>
+    <p>The ordering is the entire point, so the code reads as three steps that must not be reordered.</p>
+
+    <figure class="code-block">
+      <figcaption><span class="code-lang">python</span><button class="copy" type="button">Copy</button></figcaption>
+      <pre><code>def commit(txn):
+    # 1. Serialize every change this transaction made into log records.
+    for change in txn.changes:
+        log.append(record(txn.id, change))
+    log.append(record(txn.id, "COMMIT"))
+
+    # 2. Force the log to durable storage. Nothing below may run until
+    #    this returns: this is the "write-ahead" guarantee.
+    log.fsync()
+
+    # 3. Only now is it safe to tell the client the commit succeeded.
+    #    The data pages themselves are flushed later, by the checkpointer.
+    return "OK"</code></pre>
+    </figure>
+
+    <div class="callout warn">
+      <span class="callout-label">Warning</span>
+      <p>If <code>fsync</code> is skipped or the disk lies about having persisted (some consumer drives buffer in volatile cache), the guarantee silently breaks: a crash can then lose an acknowledged commit. The durability is only as honest as the flush.</p>
+    </div>
+  </section>
+
+  <section id="gotchas">
+    <h2>Gotchas and FAQ</h2>
+
+    <details>
+      <summary>Does the WAL make writes slower?</summary>
+      <p>Per commit it adds a sequential append plus a flush, but it usually makes the system faster overall: many small random updates become one sequential write, and the expensive scattered writes to the data file are batched and deferred. Throughput goes up even though each commit pays a flush.</p>
+    </details>
+
+    <details>
+      <summary>Will the log grow forever?</summary>
+      <p>No. Once a checkpoint has flushed the pages a log segment describes, that segment is no longer needed for recovery and can be recycled or archived. Log space is bounded by the checkpoint interval, not by the lifetime of the database.</p>
+    </details>
+
+    <details>
+      <summary>Is this the same as a redo log or a journal?</summary>
+      <p>Largely yes. "Redo log" (Oracle), "WAL" (PostgreSQL, SQLite), and a filesystem "journal" are the same core idea under different names: record the intended change durably before applying it in place.</p>
+    </details>
+  </section>
+
+  <section id="glossary" class="glossary">
+    <h2>Glossary</h2>
+    <dl>
+      <dt>Durable</dt>
+      <dd>Survives a crash or power loss. A write is durable once it is on storage that persists without power.</dd>
+      <dt>fsync</dt>
+      <dd>A system call that forces buffered writes to physically reach durable storage before it returns.</dd>
+      <dt>Checkpoint</dt>
+      <dd>A point at which dirty pages are flushed to the data file and recorded, bounding how far back recovery must replay.</dd>
+      <dt>Idempotent</dt>
+      <dd>Safe to apply more than once with the same result, which is why replaying the log during a flaky recovery is safe.</dd>
+    </dl>
+  </section>
+
+</main>
+
+<footer>
+  <h2 class="eyebrow">Provenance</h2>
+  <dl>
+    <dt>What this explains</dt>
+    <dd>Write-ahead logging: the ordering rule, the commit path, and crash recovery by replay.</dd>
+    <dt>Sources</dt>
+    <dd>Mohan et al., "ARIES" (1992); PostgreSQL and SQLite WAL documentation. Example written for the explainer gallery.</dd>
+    <dt>Generated</dt>
+    <dd>2026-06-14</dd>
+  </dl>
+</footer>
+
+</div>
+
+<script>
+(function () {
+  function flash(btn, msg) {
+    var prev = btn.textContent;
+    btn.textContent = msg;
+    setTimeout(function () { btn.textContent = prev; }, 1400);
+  }
+  document.querySelectorAll(".code-block .copy").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var block = btn.closest(".code-block");
+      var code = block ? block.querySelector("pre code, pre") : null;
+      var text = code ? code.textContent : "";
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(
+          function () { flash(btn, "Copied"); },
+          function () { flash(btn, "Press Ctrl+C"); }
+        );
+      } else {
+        var sel = window.getSelection();
+        var range = document.createRange();
+        range.selectNodeContents(code);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        try { document.execCommand("copy"); flash(btn, "Copied"); }
+        catch (e) { flash(btn, "Press Ctrl+C"); }
+        sel.removeAllRanges();
+      }
+    });
+  });
+})();
+</script>
+</body>
+</html>

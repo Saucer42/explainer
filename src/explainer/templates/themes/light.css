@@ -1,0 +1,73 @@
+/* Theme: light (default)
+ * The default theme. Honors prefers-color-scheme: a reader on a dark OS
+ * gets a comfortable dark variant automatically, no JS, no flash.
+ * Swap this whole :root block to reskin the entire page. */
+:root {
+  color-scheme: light dark;
+
+  /* Color roles */
+  --bg: #ffffff;
+  --surface: #f6f7f9;
+  --text: #1b1f24;
+  --muted: #5b6573;
+  --border: #e3e6ea;
+  --accent: #2f6feb;
+  --accent-fg: #ffffff;
+  --link: #1a56d6;
+
+  /* Callout accents: a strong line color paired with a soft fill.
+   * Each is also labeled in the markup, so meaning survives grayscale. */
+  --info: #2f6feb;
+  --info-bg: #eef4ff;
+  --tip: #1f9d57;
+  --tip-bg: #ecf8f0;
+  --warn: #b8860b;
+  --warn-bg: #fdf6e3;
+  --uncertain: #8a5cf6;
+  --uncertain-bg: #f4eefe;
+
+  /* Code surface */
+  --code-bg: #1b1f24;
+  --code-fg: #e8ebf0;
+
+  /* Typography */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --fs-eyebrow: 0.78rem;
+  --fs-small: 0.85rem;
+  --fs-body: 1.05rem;
+  --fs-h3: 1.2rem;
+  --fs-h2: 1.55rem;
+  --fs-h1: 2.3rem;
+  --lh-body: 1.62;
+
+  /* Layout */
+  --maxw: 720px;
+  --space: 1rem;
+  --radius: 10px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171c;
+    --surface: #1c2027;
+    --text: #e7eaef;
+    --muted: #9aa4b2;
+    --border: #2b313b;
+    --accent: #4d86f7;
+    --accent-fg: #0c0f13;
+    --link: #79a6ff;
+
+    --info: #4d86f7;
+    --info-bg: #16233c;
+    --tip: #3cc77f;
+    --tip-bg: #15291f;
+    --warn: #e0b341;
+    --warn-bg: #2e2715;
+    --uncertain: #b08bff;
+    --uncertain-bg: #241a36;
+
+    --code-bg: #0c0f13;
+    --code-fg: #e8ebf0;
+  }
+}

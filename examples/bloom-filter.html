@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>How a Bloom filter answers "is this in the set?"</title>
+<style>
+/* THEME:START */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --surface: #f6f7f9;
+  --text: #1b1f24;
+  --muted: #5b6573;
+  --border: #e3e6ea;
+  --accent: #2f6feb;
+  --accent-fg: #ffffff;
+  --link: #1a56d6;
+  --info: #2f6feb;
+  --info-bg: #eef4ff;
+  --tip: #1f9d57;
+  --tip-bg: #ecf8f0;
+  --warn: #b8860b;
+  --warn-bg: #fdf6e3;
+  --uncertain: #8a5cf6;
+  --uncertain-bg: #f4eefe;
+  --code-bg: #1b1f24;
+  --code-fg: #e8ebf0;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --fs-eyebrow: 0.78rem;
+  --fs-small: 0.85rem;
+  --fs-body: 1.05rem;
+  --fs-h3: 1.2rem;
+  --fs-h2: 1.55rem;
+  --fs-h1: 2.3rem;
+  --lh-body: 1.62;
+  --maxw: 720px;
+  --space: 1rem;
+  --radius: 10px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171c; --surface: #1c2027; --text: #e7eaef; --muted: #9aa4b2;
+    --border: #2b313b; --accent: #4d86f7; --accent-fg: #0c0f13; --link: #79a6ff;
+    --info: #4d86f7; --info-bg: #16233c; --tip: #3cc77f; --tip-bg: #15291f;
+    --warn: #e0b341; --warn-bg: #2e2715; --uncertain: #b08bff; --uncertain-bg: #241a36;
+    --code-bg: #0c0f13; --code-fg: #e8ebf0;
+  }
+}
+/* THEME:END */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: var(--fs-body); line-height: var(--lh-body); }
+.skip-link { position: absolute; left: -9999px; top: 0; background: var(--accent); color: var(--accent-fg); padding: 0.5rem 0.9rem; border-radius: var(--radius); z-index: 10; }
+.skip-link:focus { left: 0.5rem; top: 0.5rem; }
+.wrap { max-width: var(--maxw); margin: 0 auto; padding: calc(var(--space) * 2.5) calc(var(--space) * 1.25) calc(var(--space) * 4); }
+a { color: var(--link); text-underline-offset: 2px; }
+a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.eyebrow { font-size: var(--fs-eyebrow); letter-spacing: 0.08em; text-transform: uppercase; font-weight: 600; color: var(--accent); margin: 0 0 0.5rem; }
+h1 { font-size: var(--fs-h1); line-height: 1.12; margin: 0 0 0.6rem; letter-spacing: -0.01em; }
+.subtitle { font-size: 1.15rem; color: var(--muted); margin: 0 0 calc(var(--space) * 1.5); }
+section { margin-top: calc(var(--space) * 2.5); }
+h2 { font-size: var(--fs-h2); line-height: 1.2; margin: 0 0 0.6rem; letter-spacing: -0.01em; }
+h3 { font-size: var(--fs-h3); margin: calc(var(--space) * 1.5) 0 0.4rem; }
+p { margin: 0 0 var(--space); }
+ul, ol { margin: 0 0 var(--space); padding-left: 1.4rem; }
+li { margin: 0.25rem 0; }
+.tldr { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: var(--radius); padding: calc(var(--space) * 1.1) calc(var(--space) * 1.3); margin: 0 0 var(--space); }
+.tldr h2 { font-size: var(--fs-eyebrow); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 0 0 0.5rem; }
+.tldr ul { margin: 0; }
+details { border: 1px solid var(--border); border-radius: var(--radius); padding: 0 calc(var(--space) * 1.1); margin: var(--space) 0; background: var(--surface); }
+details[open] { padding-bottom: calc(var(--space) * 0.6); }
+summary { cursor: pointer; font-weight: 600; padding: calc(var(--space) * 0.8) 0; list-style-position: inside; }
+summary::marker { color: var(--muted); }
+.code-block { margin: var(--space) 0; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); }
+.code-block figcaption { display: flex; align-items: center; justify-content: space-between; background: var(--surface); border-bottom: 1px solid var(--border); padding: 0.35rem 0.7rem; font-size: var(--fs-small); color: var(--muted); }
+.code-lang { font-family: var(--font-mono); }
+.copy { font: inherit; font-size: var(--fs-small); cursor: pointer; border: 1px solid var(--border); background: var(--bg); color: var(--text); border-radius: 6px; padding: 0.2rem 0.6rem; }
+.copy:hover { border-color: var(--accent); }
+.code-block pre { margin: 0; background: var(--code-bg); color: var(--code-fg); padding: calc(var(--space) * 0.9) calc(var(--space) * 1.1); overflow-x: auto; }
+.code-block code, p code, li code { font-family: var(--font-mono); font-size: 0.92em; }
+p code, li code { background: var(--surface); border: 1px solid var(--border); border-radius: 5px; padding: 0.06em 0.34em; }
+.callout { border: 1px solid var(--border); border-left: 4px solid var(--cl, var(--info)); background: var(--cl-bg, var(--info-bg)); border-radius: var(--radius); padding: calc(var(--space) * 0.9) calc(var(--space) * 1.1); margin: var(--space) 0; }
+.callout > .callout-label { display: inline-block; font-size: var(--fs-eyebrow); letter-spacing: 0.06em; text-transform: uppercase; font-weight: 700; color: var(--cl, var(--info)); margin-bottom: 0.3rem; }
+.callout > :last-child { margin-bottom: 0; }
+.callout.info { --cl: var(--info); --cl-bg: var(--info-bg); }
+.callout.tip { --cl: var(--tip); --cl-bg: var(--tip-bg); }
+.callout.warn { --cl: var(--warn); --cl-bg: var(--warn-bg); }
+.callout.uncertain { --cl: var(--uncertain); --cl-bg: var(--uncertain-bg); }
+figure.diagram { margin: calc(var(--space) * 1.5) 0; }
+figure.diagram svg { width: 100%; height: auto; display: block; }
+figure.diagram figcaption { font-size: var(--fs-small); color: var(--muted); margin-top: 0.5rem; text-align: center; }
+.glossary dt { font-weight: 700; margin-top: var(--space); }
+.glossary dd { margin: 0.2rem 0 0; color: var(--muted); }
+footer { margin-top: calc(var(--space) * 3); padding-top: var(--space); border-top: 1px solid var(--border); font-size: var(--fs-small); color: var(--muted); }
+footer dt { font-weight: 700; color: var(--text); }
+footer dd { margin: 0 0 0.5rem; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="wrap">
+
+<header>
+  <p class="eyebrow">Data structures</p>
+  <h1>How a Bloom filter answers "is this in the set?"</h1>
+  <p class="subtitle">A tiny array of bits that can say "definitely not" or "probably yes", using a fraction of the memory a real set would need.</p>
+</header>
+
+<main id="main">
+
+  <section class="tldr" aria-label="Summary">
+    <h2>TL;DR</h2>
+    <ul>
+      <li>A Bloom filter is a fixed array of bits plus a few hash functions. It tracks set membership without storing the items themselves.</li>
+      <li>Adding an item flips a few bits to 1. Checking an item reads those same bit positions.</li>
+      <li>If any of those bits is 0, the item is <strong>definitely not</strong> in the set. If all are 1, it is <strong>probably</strong> in the set.</li>
+      <li>It trades a small, tunable false-positive rate for big memory savings, and it can never produce a false negative.</li>
+    </ul>
+  </section>
+
+  <section id="the-problem">
+    <h2>The problem: checking membership without paying for the set</h2>
+    <p>Say you run a web cache and, before doing an expensive disk read, you want to ask: "have we ever seen this URL?" Keeping every URL in a hash set works, but a hundred million URLs is a lot of memory just to answer yes or no.</p>
+    <p>A Bloom filter answers that same yes/no question in a few megabytes, by giving up one thing: it will occasionally say "yes" when the true answer is "no". In exchange, when it says "no", you can trust it completely.</p>
+    <div class="callout tip">
+      <span class="callout-label">Tip</span>
+      <p>Reach for a Bloom filter when a cheap "definitely not" lets you skip expensive work, and an occasional false "maybe" only costs you that work you would have done anyway.</p>
+    </div>
+  </section>
+
+  <section id="mechanism">
+    <h2>The mechanism: a row of bits and a handful of hashes</h2>
+    <p>Picture a coat-check room with 16 numbered hooks, all empty. To "remember" a coat, you do not hang the coat; you just flip a few hooks to "used", chosen by hashing the coat's ticket number. To check whether a coat was ever here, you look at the same hooks. If any is still empty, that coat was never checked in.</p>
+    <p>Concretely: start with an array of <code>m</code> bits, all 0, and pick <code>k</code> independent hash functions. To add the key <code>"/cats"</code>, hash it <code>k</code> times to get <code>k</code> positions and set those bits to 1.</p>
+
+    <figure class="diagram">
+      <svg viewBox="0 0 600 200" role="img" aria-labelledby="bloom-figure-title">
+        <title id="bloom-figure-title">Adding the key slash-cats sets three bits in a sixteen-bit array to 1</title>
+        <g font-family="var(--font-mono)" font-size="13" fill="var(--text)">
+          <text x="0" y="28" font-family="var(--font-sans)" fill="var(--muted)">add("/cats")  hashes to positions 2, 7, 12</text>
+          <g>
+            <line x1="20" y1="60" x2="60" y2="110" stroke="var(--accent)" stroke-width="1.5"/>
+            <line x1="120" y1="60" x2="260" y2="110" stroke="var(--accent)" stroke-width="1.5"/>
+            <line x1="220" y1="60" x2="460" y2="110" stroke="var(--accent)" stroke-width="1.5"/>
+          </g>
+          <g>
+            <!-- 16 cells; positions 2,7,12 are set -->
+            <rect x="20"  y="110" width="35" height="35" fill="var(--surface)" stroke="var(--border)"/>
+            <rect x="55"  y="110" width="35" height="35" fill="var(--surface)" stroke="var(--border)"/>
+            <rect x="90"  y="110" width="35" height="35" fill="var(--info-bg)" stroke="var(--accent)" stroke-width="2"/>
+            <rect x="125" y="110" width="35" height="35" fill="var(--surface)" stroke="var(--border)"/>
+            <rect x="160" y="110" width="35" height="35" fill="var(--surface)" stroke="var(--border)"/>
+            <rect x="195" y="110" width="35" height="35" fill="var(--surface)" stroke="var(--border)"/>
+            <rect x="230" y="110" width="35" height="35" fill="var(--surface)" stroke="var(--border)"/>
+            <rect x="265" y="110" width="35" height="35" fill="var(--info-bg)" stroke="var(--accent)" stroke-width="2"/>
+            <rect x="300" y="110" width="35" height="35" fill="var(--surface)" stroke="var(--border)"/>
+            <rect x="335" y="110" width="35" height="35" fill="var(--surface)" stroke="var(--border)"/>
+            <rect x="370" y="110" width="35" height="35" fill="var(--surface)" stroke="var(--border)"/>
+            <rect x="405" y="110" width="35" height="35" fill="var(--surface)" stroke="var(--border)"/>
+            <rect x="440" y="110" width="35" height="35" fill="var(--info-bg)" stroke="var(--accent)" stroke-width="2"/>
+            <rect x="475" y="110" width="35" height="35" fill="var(--surface)" stroke="var(--border)"/>
+            <rect x="510" y="110" width="35" height="35" fill="var(--surface)" stroke="var(--border)"/>
+            <rect x="545" y="110" width="35" height="35" fill="var(--surface)" stroke="var(--border)"/>
+          </g>
+          <g text-anchor="middle">
+            <text x="107" y="133" fill="var(--accent)" font-weight="bold">1</text>
+            <text x="282" y="133" fill="var(--accent)" font-weight="bold">1</text>
+            <text x="457" y="133" fill="var(--accent)" font-weight="bold">1</text>
+          </g>
+          <g text-anchor="middle" font-size="10" fill="var(--muted)">
+            <text x="37" y="160">0</text><text x="72" y="160">1</text><text x="107" y="160">2</text>
+            <text x="282" y="160">7</text><text x="457" y="160">12</text>
+          </g>
+        </g>
+      </svg>
+      <figcaption>Adding a key flips the bits at its hash positions. Reading uses the same positions.</figcaption>
+    </figure>
+
+    <p>A lookup runs the same hashes and reads those positions. The whole trick lives in how you read the result, which is the next section.</p>
+  </section>
+
+  <section id="reading-the-answer">
+    <h2>Why "no" is certain but "yes" is only probable</h2>
+    <p>When you add a key, you <em>set</em> bits; you never clear them. So if a key were ever added, its bit positions would all be 1 forever after. That gives you the two-sided guarantee:</p>
+    <ul>
+      <li><strong>Any position reads 0</strong> -> the key was never added. Certain, because adding it would have set that bit.</li>
+      <li><strong>All positions read 1</strong> -> the key was probably added. Not certain, because other keys may have set those same bits by coincidence.</li>
+    </ul>
+    <p>That coincidence is the <em>false positive</em>: enough other keys have collectively lit up all <code>k</code> of your bits. Its probability rises as the array fills, which is why sizing matters.</p>
+
+    <details>
+      <summary>The false-positive rate, in one formula</summary>
+      <p>After inserting <code>n</code> keys into <code>m</code> bits with <code>k</code> hashes, the approximate false-positive probability is <code>(1 - e^(-k*n/m))^k</code>. For a target rate, the optimal number of hashes is <code>k = (m/n) * ln(2)</code>, which works out to roughly <code>9.6</code> bits per key for a 1% rate and about <code>14.4</code> bits per key for 0.1%. Note this is independent of the key size: a 2 KB URL and a 4-byte integer cost the same.</p>
+    </details>
+
+    <div class="callout warn">
+      <span class="callout-label">Warning</span>
+      <p>A standard Bloom filter does not support deletion. Clearing a bit to "remove" one key would also remove every other key that happened to share that bit, which would create false negatives and break the core guarantee.</p>
+    </div>
+  </section>
+
+  <section id="code">
+    <h2>The whole thing in about fifteen lines</h2>
+    <p>The implementation is short enough to read in one sitting. Two methods, one shared helper that turns a key into <code>k</code> positions.</p>
+
+    <figure class="code-block">
+      <figcaption><span class="code-lang">python</span><button class="copy" type="button">Copy</button></figcaption>
+      <pre><code>import hashlib
+
+class BloomFilter:
+    def __init__(self, m_bits, k_hashes):
+        self.m = m_bits
+        self.k = k_hashes
+        self.bits = bytearray(m_bits)   # one byte per bit; simple, not packed
+
+    def _positions(self, key):
+        # Derive k positions from two hashes (the "double hashing" trick).
+        h = hashlib.sha256(key.encode()).digest()
+        a = int.from_bytes(h[:8], "big")
+        b = int.from_bytes(h[8:16], "big")
+        return [(a + i * b) % self.m for i in range(self.k)]
+
+    def add(self, key):
+        for pos in self._positions(key):
+            self.bits[pos] = 1          # set, never clear
+
+    def __contains__(self, key):
+        # All bits set -> "probably yes"; any bit clear -> "definitely no".
+        return all(self.bits[pos] for pos in self._positions(key))</code></pre>
+    </figure>
+
+    <p>Notice what is missing: nowhere does the filter store <code>key</code>. That is the whole memory win, and also why it can never give the key back or delete it.</p>
+  </section>
+
+  <section id="gotchas">
+    <h2>Gotchas and FAQ</h2>
+
+    <details>
+      <summary>What happens when the filter fills up?</summary>
+      <p>As more keys go in, more bits become 1, so random lookups are more likely to hit all-ones by chance. The false-positive rate climbs toward 1. A Bloom filter has a design capacity; size it for the number of keys you expect, and rebuild a larger one if you outgrow it.</p>
+    </details>
+
+    <details>
+      <summary>Can I count how many times a key was added, or remove one?</summary>
+      <p>Not with a plain Bloom filter. A <em>counting</em> Bloom filter replaces each bit with a small counter so you can increment on add and decrement on remove, at a few times the memory. That is the standard fix when deletion is a hard requirement.</p>
+    </details>
+
+    <details>
+      <summary>How is this different from a hash set?</summary>
+      <p>A hash set stores the keys and answers membership exactly. A Bloom filter stores only bits, answers approximately, and cannot enumerate or return keys. You trade exactness and recall-of-data for a large, fixed memory saving.</p>
+    </details>
+  </section>
+
+  <section id="glossary" class="glossary">
+    <h2>Glossary</h2>
+    <dl>
+      <dt>False positive</dt>
+      <dd>The filter says a key is present when it was never added. Tunable and expected; the price of the memory saving.</dd>
+      <dt>False negative</dt>
+      <dd>The filter says a key is absent when it was actually added. A standard Bloom filter never does this.</dd>
+      <dt>Bits per key (m/n)</dt>
+      <dd>The array size divided by the number of stored keys. The main knob: more bits per key means a lower false-positive rate.</dd>
+      <dt>Double hashing</dt>
+      <dd>Generating k positions from just two base hashes as a + i*b, instead of computing k full hashes. A common, cheap implementation trick.</dd>
+    </dl>
+  </section>
+
+</main>
+
+<footer>
+  <h2 class="eyebrow">Provenance</h2>
+  <dl>
+    <dt>What this explains</dt>
+    <dd>The Bloom filter data structure: how add and lookup work, and why it has one-sided error.</dd>
+    <dt>Sources</dt>
+    <dd>Burton H. Bloom, "Space/Time Trade-offs in Hash Coding with Allowable Errors" (1970). Example written for the explainer gallery.</dd>
+    <dt>Generated</dt>
+    <dd>2026-06-14</dd>
+  </dl>
+</footer>
+
+</div>
+
+<script>
+(function () {
+  function flash(btn, msg) {
+    var prev = btn.textContent;
+    btn.textContent = msg;
+    setTimeout(function () { btn.textContent = prev; }, 1400);
+  }
+  document.querySelectorAll(".code-block .copy").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var block = btn.closest(".code-block");
+      var code = block ? block.querySelector("pre code, pre") : null;
+      var text = code ? code.textContent : "";
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(
+          function () { flash(btn, "Copied"); },
+          function () { flash(btn, "Press Ctrl+C"); }
+        );
+      } else {
+        var sel = window.getSelection();
+        var range = document.createRange();
+        range.selectNodeContents(code);
+        sel.removeAllRanges();
+        sel.addRange(range);
+        try { document.execCommand("copy"); flash(btn, "Copied"); }
+        catch (e) { flash(btn, "Press Ctrl+C"); }
+        sel.removeAllRanges();
+      }
+    });
+  });
+})();
+</script>
+</body>
+</html>
